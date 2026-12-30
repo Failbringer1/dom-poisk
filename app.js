@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-const VERSION = '1.0';
+const VERSION = '1.1';
 
 // ───────────────────────── помощники ─────────────────────────
 const $ = id => document.getElementById(id);
@@ -679,6 +679,7 @@ $('shDel').onclick = async () => {
     a.delete(ad.id);
     for (const ph of ad.photos) { p.delete(ph.id); t.delete(ph.id); }
   });
+  queueRemoteDelete(ad.photos);
   ads = ads.filter(a => a.id !== ad.id);
   const m = markers.get(ad.id);
   if (m) { map.removeLayer(m); markers.delete(ad.id); }
@@ -687,6 +688,7 @@ $('shDel').onclick = async () => {
 };
 async function delPhoto(ad, pid) {
   if (ad.photos.length < 2 || !confirm('Удалить это фото?')) return;
+  queueRemoteDelete(ad.photos.filter(p => p.id === pid));
   ad.photos = ad.photos.filter(p => p.id !== pid);
   await dbTx(['photos', 'thumbs'], (p, t) => { p.delete(pid); t.delete(pid); });
   await saveAd(ad);
@@ -866,6 +868,22 @@ async function ghPutJson(path, obj) {
   const r = await ghApi('PUT', path, { message: 'update ' + path, content, sha });
   if (!r.ok) throw new Error(r.status === 404 ? 'репозиторий не найден или нет доступа' : 'GitHub ответил ' + r.status);
 }
+// фото удалённых объявлений убираем и из репозитория
+function queueRemoteDelete(photos) {
+  const ids = photos.filter(p => p.up).map(p => p.id);
+  if (ids.length) LS.set('ghDel', LS.get('ghDel', []).concat(ids));
+}
+async function ghDeleteQueued() {
+  for (const pid of LS.get('ghDel', [])) {
+    const path = `photos/${pid}.jpg`;
+    const meta = await ghApi('GET', path);
+    if (meta.ok) {
+      const r = await ghApi('DELETE', path, { message: 'delete ' + pid, sha: (await meta.json()).sha });
+      if (!r.ok && r.status !== 404) throw new Error('GitHub ответил ' + r.status);
+    } else if (meta.status !== 404) throw new Error('GitHub ответил ' + meta.status);
+    LS.set('ghDel', LS.get('ghDel', []).filter(x => x !== pid));
+  }
+}
 const pendingPhotos = () => ads.reduce((n, a) => n + a.photos.filter(p => !p.up).length, 0);
 
 function applyRecognized(rec) {
@@ -929,6 +947,7 @@ async function sync(manual) {
         syncMsg = `Выгружаю фото… осталось ${pendingPhotos()}`; updateSyncStat();
       }
     }
+    await ghDeleteQueued();
     const rr = await ghApi('GET', 'recognized.json', null, true);
     let got = 0;
     if (rr.ok) got = applyRecognized(await rr.json());
