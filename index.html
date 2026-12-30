@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ДомПоиск</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ДомПоиск">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="map"></div>
+<div id="cross" hidden></div>
+
+<!-- верхняя строка состояния -->
+<div class="top">
+  <button id="chipRec" class="chip" type="button"></button>
+  <div id="chipGps" class="chip">GPS…</div>
+  <button id="chipCov" class="chip" type="button" hidden></button>
+</div>
+
+<!-- кнопки справа -->
+<div class="side">
+  <button id="btnLayer" class="fab" type="button" aria-label="Схема / спутник">
+    <svg viewBox="0 0 24 24"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13 10 5.5L22 13"/></svg>
+  </button>
+  <button id="btnLocate" class="fab" type="button" aria-label="Где я">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>
+  </button>
+</div>
+
+<!-- нижняя панель -->
+<div class="bottom">
+  <button id="btnList" class="navbtn" type="button">
+    <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>
+    <span>Список<b id="adCount"></b></span>
+  </button>
+  <button id="btnShoot" class="shoot" type="button" aria-label="Снять объявление">
+    <svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
+  </button>
+  <button id="btnMenu" class="navbtn" type="button">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    <span>Меню</span>
+  </button>
+</div>
+
+<!-- режим «переместить точку» -->
+<div id="moveBar" class="movebar" hidden>
+  <span>Подвиньте карту так, чтобы крестик встал на место объявления</span>
+  <div class="row">
+    <button id="moveCancel" class="btn" type="button">Отмена</button>
+    <button id="moveOk" class="btn primary" type="button">Готово</button>
+  </div>
+</div>
+
+<!-- карточка объявления -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-head">
+    <div id="shTitle" class="sheet-title"></div>
+    <button id="shClose" class="x" type="button" aria-label="Закрыть">✕</button>
+  </div>
+  <div id="shPhotos" class="photos"></div>
+  <div id="shStatus" class="seg"></div>
+  <div id="shType" class="seg small"></div>
+  <label class="fld">Телефон
+    <div class="row">
+      <input id="shPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="+998 …">
+      <a id="shCall" class="btn primary" hidden>Позвонить</a>
+    </div>
+  </label>
+  <label class="fld">Цена
+    <input id="shPrice" type="text" autocomplete="off" placeholder="например 85 000 $">
+  </label>
+  <label class="fld">Заметка
+    <textarea id="shNote" rows="2" placeholder="соток, этажей, впечатление…"></textarea>
+  </label>
+  <div id="shOcr" class="ocr" hidden></div>
+  <div class="actions">
+    <a id="shYa" class="btn" target="_blank" rel="noopener">Маршрут · Яндекс</a>
+    <a id="shGg" class="btn" target="_blank" rel="noopener">Маршрут · Google</a>
+    <button id="shAddPhoto" class="btn" type="button">+ Фото</button>
+    <button id="shMove" class="btn" type="button">Переместить точку</button>
+    <button id="shDel" class="btn danger" type="button">Удалить</button>
+  </div>
+</div>
+
+<!-- список -->
+<div id="listView" class="page" hidden>
+  <div class="page-head">
+    <h2>Объявления</h2>
+    <button id="listClose" class="x" type="button" aria-label="Закрыть">✕</button>
+  </div>
+  <div id="listFilter" class="seg small"></div>
+  <div id="listBody" class="list"></div>
+</div>
+
+<!-- меню -->
+<div id="menu" class="page" hidden>
+  <div class="page-head">
+    <h2>Меню</h2>
+    <button id="menuClose" class="x" type="button" aria-label="Закрыть">✕</button>
+  </div>
+  <div class="page-body">
+
+    <section>
+      <h3>Трек</h3>
+      <label class="sw"><input id="optRec" type="checkbox"><span>Записывать, где я проехал</span></label>
+      <label class="sw"><input id="optShowTrack" type="checkbox"><span>Показывать линию трека</span></label>
+      <p id="trackStat" class="muted"></p>
+      <p id="awakeNote" class="note" hidden></p>
+      <button id="btnDelTracks" class="btn danger" type="button">Удалить все треки</button>
+    </section>
+
+    <section>
+      <h3>Улицы: проехал / не проехал</h3>
+      <p class="muted">Покажите на карте нужный район и нажмите кнопку — улицы загрузятся из OpenStreetMap. Красные ещё не проехали, зелёные проехали.</p>
+      <button id="btnLoadStreets" class="btn primary" type="button">Загрузить улицы в видимой области</button>
+      <label class="sw"><input id="optShowStreets" type="checkbox"><span>Показывать раскраску улиц</span></label>
+      <p id="streetStat" class="muted"></p>
+      <button id="btnDelStreets" class="btn danger" type="button">Убрать загруженные улицы</button>
+    </section>
+
+    <section>
+      <h3>Распознавание телефонов (GitHub)</h3>
+      <p class="muted">Фото выгружаются в ваш приватный репозиторий. На компьютере Claude читает с них телефоны, и номера сами появляются в карточках. Без настройки всё остальное работает как обычно.</p>
+      <label class="fld">Репозиторий
+        <input id="ghRepo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="логин/dom-poisk-data">
+      </label>
+      <label class="fld">Токен доступа
+        <input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_…">
+      </label>
+      <button id="btnSync" class="btn primary" type="button">Синхронизировать сейчас</button>
+      <p id="syncStat" class="muted"></p>
+    </section>
+
+    <section>
+      <h3>Резервная копия</h3>
+      <p class="muted">Все фото, точки и треки одним файлом. Делайте после каждой поездки — данные хранятся только в этом телефоне.</p>
+      <div class="row">
+        <button id="btnExport" class="btn" type="button">Сохранить копию</button>
+        <button id="btnImport" class="btn" type="button">Загрузить из копии</button>
+      </div>
+      <p id="storeStat" class="muted"></p>
+    </section>
+
+    <p id="ver" class="muted center"></p>
+  </div>
+</div>
+
+<!-- просмотр фото -->
+<div id="viewer" class="viewer" hidden>
+  <img id="viewerImg" alt="">
+  <button id="viewerClose" class="x light" type="button" aria-label="Закрыть">✕</button>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<input id="cam" class="hid" type="file" accept="image/*" capture="environment">
+<input id="importFile" class="hid" type="file" accept=".zip,application/zip">
+
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
